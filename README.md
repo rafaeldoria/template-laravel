@@ -33,6 +33,20 @@ cd /your-folder/my-app/docker
 
 On the first `up`, the script creates a fresh Laravel 13 application inside `src/`.
 
+## Frontend assets
+
+The PHP image includes Node.js 22 LTS and npm so Laravel projects can use the default Vite toolchain when needed.
+
+This template does not start Vite automatically. For Laravel projects that keep frontend assets inside `src/`, run npm manually through the app container:
+
+```bash
+docker exec <project>-app-1 npm install
+docker exec <project>-app-1 npm run dev -- --host 0.0.0.0 --port 5173
+docker exec <project>-app-1 npm run build
+```
+
+The generated `.project.env` includes `VITE_PORT`, starting at `5173`, so multiple generated projects can reserve different Vite ports.
+
 ## Stop the project
 ```bash
 ./down.sh
@@ -47,6 +61,7 @@ To remove the PostgreSQL volume as well:
 Each generated project receives a `.project.env` file with:
 - `PROJECT_NAME`
 - `APP_PORT`
+- `VITE_PORT`
 - `DB_PORT`
 - `DB_DATABASE`
 - `DB_USERNAME`

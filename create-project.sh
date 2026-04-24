@@ -43,6 +43,7 @@ TARGET_DIR="$PROJECTS_DIR/$PROJECT_SLUG"
 [[ ! -e "$TARGET_DIR" ]] || fail "Target already exists: $TARGET_DIR"
 
 APP_PORT="${APP_PORT_INPUT:-$(next_port 8080 APP_PORT)}"
+VITE_PORT="$(next_port 5173 VITE_PORT)"
 DB_PORT="${DB_PORT_INPUT:-$(next_port 5432 DB_PORT)}"
 
 mkdir -p "$TARGET_DIR/docker" "$TARGET_DIR/src"
@@ -55,6 +56,7 @@ fi
 cat > "$TARGET_DIR/.project.env" <<ENVEOF
 PROJECT_NAME=$PROJECT_SLUG
 APP_PORT=$APP_PORT
+VITE_PORT=$VITE_PORT
 DB_PORT=$DB_PORT
 DB_DATABASE=app
 DB_USERNAME=app
@@ -65,5 +67,6 @@ chmod +x "$TARGET_DIR/docker/up.sh" "$TARGET_DIR/docker/down.sh"
 
 echo "Project created: $TARGET_DIR"
 echo "Application port: $APP_PORT"
+echo "Vite port: $VITE_PORT"
 echo "Database port: $DB_PORT"
 echo "Next step: cd $TARGET_DIR/docker && ./up.sh"
