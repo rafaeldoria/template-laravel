@@ -18,7 +18,7 @@ fail() {
 }
 
 load_config() {
-    [[ -f "$CONFIG_FILE" ]] || fail "Missing $CONFIG_FILE. Create the project via ~/projects/default/create-project.sh."
+    [[ -f "$CONFIG_FILE" ]] || fail "Missing $CONFIG_FILE. Create the project with template-laravel/create-project.sh."
     set -a
     # shellcheck disable=SC1090
     source "$CONFIG_FILE"
@@ -82,12 +82,22 @@ create_laravel_if_needed() {
         return 0
     fi
 
-    if [[ -n "$(find "$SRC_DIR" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]]; then
+    # Docker creates this mount point when the app service starts. It is safe to
+    # keep it while bootstrapping, but any other file indicates a real project
+    # (or a partial/failed installation) that we must not overwrite.
+    if [[ -n "$(find "$SRC_DIR" -mindepth 1 -maxdepth 1 ! -name node_modules -print -quit 2>/dev/null)" ]]; then
         fail "src/ is not empty and no Laravel project was detected."
     fi
 
     log "Creating a fresh Laravel 13 project"
-    compose run --rm --no-deps app composer create-project laravel/laravel . "^13.0"
+    # Create outside /var/www/html because that directory contains the mounted
+    # node_modules volume and Composer requires an empty destination.
+    compose run --rm --no-deps \
+        --user "$(id -u):$(id -g)" \
+        --env HOME=/tmp \
+        --env COMPOSER_HOME=/tmp/composer \
+        app sh -lc \
+        'composer create-project laravel/laravel /tmp/laravel "^13.0" && cp -a /tmp/laravel/. /var/www/html/'
 }
 
 php_env_set() {
@@ -140,18 +150,27 @@ prepare_permissions() {
     compose exec -u root -T app chmod -R 0777 /var/www/html/storage /var/www/html/bootstrap/cache || true
 }
 
+build_app_image() {
+    log "Building application image"
+    compose build app
+}
+
 start_services() {
     log "Starting database"
     compose up -d db
     wait_for_db
 
-    log "Building and starting PHP and Nginx"
-    compose up -d --build app web
+    log "Starting PHP and Nginx"
+    compose up -d app web
 }
 
 run_laravel_setup() {
-    log "Generating application key"
-    compose exec -T app php artisan key:generate --force
+    if grep -qE '^APP_KEY=.+$' "$SRC_DIR/.env"; then
+        log "Application key already exists"
+    else
+        log "Generating application key"
+        compose exec -T app php artisan key:generate --force
+    fi
 
     log "Running database migrations"
     compose exec -T app php artisan migrate --force
@@ -166,20 +185,17 @@ main() {
     load_config
     ensure_requirements
     ensure_directories
-    start_services
+    build_app_image
     create_laravel_if_needed
     ensure_env
+    start_services
     prepare_permissions
-
-    log "Restarting application services with the prepared source tree"
-    compose up -d app web
-
     run_laravel_setup
 
     log "Environment ready"
     echo "Project: $PROJECT_NAME"
     echo "Application: $APP_URL"
-    echo "PostgreSQL: localhost:${DB_PORT} (database=${DB_DATABASE}, user=${DB_USERNAME}, password=${DB_PASSWORD})"
+    echo "PostgreSQL: localhost:${DB_PORT} (database=${DB_DATABASE}, user=${DB_USERNAME})"
 }
 
 main "$@"
